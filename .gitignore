@@ -1,0 +1,35 @@
+# ---- 编译产物 ----
+**/build/
+*.o
+*.elf
+*.lst
+*.map
+*.d
+
+# ---- Python ----
+__pycache__/
+*.pyc
+
+# ---- 本地工具链（约 145 MB，按 docs/02 自行安装） ----
+toolchain/
+src/toolchain/
+
+# ---- 第三方参考资料（体积大，且各自有版权） ----
+upstream/
+
+# ---- 设备专属备份（含出厂 MAC，不要公开） ----
+backups/*.bin
+
+# ---- 运行日志 ----
+*.log
+*.err
+
+# ---- 预览中间件（保留 .py 与 .png） ----
+tools/preview/*.exe
+tools/preview/*.pbm
+
+# ---- 编辑器 ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

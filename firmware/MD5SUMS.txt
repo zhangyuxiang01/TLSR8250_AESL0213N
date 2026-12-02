@@ -1,0 +1,15 @@
+b7b18ce8c8c80896a444a8e15e182958   160900  ATC_BLE_OEPL.bin
+963e7bd990a238df9218b7f73bfbc97d    57428  ble_epd.bin
+9a93d6ae523c48ac3be1bc8a720a5b0a    49892  ble_epd_ssd1680.bin
+18bba5044b79bf5f379ee75fb2d51505    20172  cal_v.bin
+a18e5c03fd2216e87a382a77a36ea583    21496  calendar.bin
+8f2e7ea517a64a857a4ba02649a39266    21400  clock.bin
+a174deafa248e616ce247ff7725bee0e    20260  clock_land.bin
+25ffab7b7cb222e29af64e9eaacb250f     1540  epd_bars.bin
+f8efe3a8daa88ef2fc27e83e890ea6bb     1804  epd_probe.bin
+dd4aa37744f877281f7a951c2b2346f4    20400  face_bigtime.bin
+f0fa58cfff051a8c77dc9bf9ea13ec38    17928  face_countdown.bin
+950219bdacd5c8550b89f627766d4502    17592  face_note.bin
+90727425b4aad0696a4c1c9e12e970b9    12548  face_park.bin
+27c829ead66243d675cfe3a486448c69    17124  face_sched.bin
+5321a32e36dd7c36b61cbb92e278d921     1976  uart_echo.bin

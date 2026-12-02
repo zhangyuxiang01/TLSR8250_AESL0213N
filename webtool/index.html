@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InkCard 传图 · 对时 · TLSR8250 三色墨水屏</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; margin: 0; padding: 24px; background: #f5f6f8; color: #111; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #666; font-size: 13px; margin-bottom: 20px; }
+  .wrap { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .preview { text-align: center; }
+  canvas { image-rendering: pixelated; border: 1px solid #ddd; border-radius: 6px; background: #fff; max-width: 100%; }
+  .ctrl { flex: 1; min-width: 340px; max-width: 600px; }
+  button { font-size: 14px; padding: 9px 14px; border-radius: 8px; border: 1px solid #d0d3d9; background: #fff; color: #1a1a1a; cursor: pointer; }
+  button.primary { background: #1a73e8; border-color: #1a73e8; color: #fff; }
+  button.primary:disabled { background: #9ec1f7; border-color: #9ec1f7; color: #fff; }
+  button:disabled { opacity: 1; background: #eef0f3; color: #5f6368; border-color: #dadce0; cursor: not-allowed; }
+  .row { display: flex; gap: 10px; align-items: center; margin: 12px 0; flex-wrap: wrap; }
+  label { font-size: 13px; color: #333; }
+  input[type=range] { width: 150px; vertical-align: middle; }
+  #log { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #0f172a; color: #cbd5e1; border-radius: 8px; padding: 10px; height: 200px; overflow: auto; white-space: pre-wrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #e8eaed; color: #444; }
+  .badge.ok { background: #e6f4ea; color: #137333; }
+  .badge.err { background: #fce8e6; color: #c5221f; }
+  progress { width: 100%; height: 10px; }
+  .hint { font-size: 12px; color: #667085; line-height: 1.6; }
+  .big { font-size: 26px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>InkCard 传图 / 对时</h1>
+<div class="sub">TLSR8250 + 2.13″ SSD1680 三色屏 · 122×250 · 服务 0xFE01 / 特征 0xFE02（需 Chrome / Edge 桌面版）</div>
+
+<div class="wrap">
+  <div class="card preview">
+    <canvas id="cv" width="122" height="250"></canvas>
+    <div class="row" style="justify-content:center;margin-bottom:0">
+      <span class="badge" id="devBadge">未连接</span>
+      <span class="badge" id="fwBadge">--</span>
+    </div>
+    <div class="hint" id="orientHint">竖屏版面：板子竖着看</div>
+  </div>
+
+  <div class="card ctrl">
+    <div class="row">
+      <input type="file" id="file" accept="image/*">
+    </div>
+    <div class="row">
+      <label><input type="radio" name="ori" value="portrait" checked> 竖屏 122×250</label>
+      <label><input type="radio" name="ori" value="landscape"> 横屏 250×122（板子转 90° 看）</label>
+    </div>
+    <div class="row">
+      <label>阈值 <input type="range" id="thr" min="40" max="220" value="128"><span id="thrV">128</span></label>
+      <label><input type="checkbox" id="dither" checked> 抖动</label>
+      <label><input type="checkbox" id="redEnable" checked> 保留红色</label>
+    </div>
+
+    <hr style="border:0;border-top:1px solid #eee;margin:16px 0">
+
+    <div class="row">
+      <button class="primary" id="btnConnect">① 连接设备</button>
+      <button id="btnTime" disabled>② 对时（立刻显示大字时间）</button>
+      <button id="btnInfo" disabled>设备信息</button>
+    </div>
+    <div class="row">
+      <span class="hint">本机时间：<span class="big" id="nowClock">--:--:--</span></span>
+      <button id="btnTimeOnly" disabled>仅对时，不换画面</button>
+    </div>
+    <div class="row">
+      <button id="btnGetTime" disabled>读设备时间</button>
+      <button id="btnDrift" disabled>测漂移（自动采 3 分钟）</button>
+      <label><input type="checkbox" id="autoSync"> 连接后每 5 分钟自动对时</label>
+    </div>
+    <div class="hint" id="driftBox"></div>
+
+    <hr style="border:0;border-top:1px solid #eee;margin:16px 0">
+
+    <div class="row">
+      <button id="btnSend" disabled>③ 只发送图片</button>
+      <button id="btnMix" disabled>④ 传图 + 底部时间条</button>
+    </div>
+    <div class="row"><progress id="bar" value="0" max="100"></progress></div>
+    <div id="log">等待连接…</div>
+
+    <hr style="border:0;border-top:1px solid #eee;margin:16px 0">
+
+    <div class="row">
+      <span class="hint">款式切换：</span>
+      <button class="face" data-face="0" disabled>大字时间</button>
+      <button class="face" data-face="1" disabled>月历</button>
+      <button class="face" data-face="2" disabled>课程表</button>
+      <button class="face" data-face="3" disabled>停车牌</button>
+    </div>
+
+    <details id="dSched">
+      <summary style="cursor:pointer;font-size:13px">课程表文字（6 行 × 5 列，每格 ≤3 字）</summary>
+      <div id="schedGrid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:10px 0"></div>
+      <button id="saveSched" disabled>保存课程表并刷新</button>
+    </details>
+    <details id="dPark">
+      <summary style="cursor:pointer;font-size:13px">停车牌文字（7 项）</summary>
+      <div id="parkGrid" style="display:grid;grid-template-columns:1fr;gap:4px;margin:10px 0"></div>
+      <button id="savePark" disabled>保存停车牌并刷新</button>
+    </details>
+    <div class="hint" style="margin-top:8px">
+      对时协议：<code>0x06 + epoch(u32 LE)</code>，设备回 <code>0x86</code> 并立刻整屏刷出大字时间；
+      之后每 5 分钟整刷一次。电量低时会在通知里返回 low 标志。
+    </div>
+  </div>
+</div>
+
+<script>
+const SVC  = '0000fe01-0000-1000-8000-00805f9b34fb';
+const CHR  = '0000fe02-0000-1000-8000-00805f9b34fb';
+const STRIDE = 16, ROWS = 250, PLANE = STRIDE * ROWS;   // 4000
+const CHUNK = 160;     // 固件 CHUNK_SIZE：offset = seq * 160
+const VISW = 122;      // 可见列数，面板列 p 对应缓存列 c = 121 - p
+
+let device = null, charac = null, connected = false;
+let imgBitmap = null, sending = false, refreshWaiter = null, measuring = false;
+
+const $ = id => document.getElementById(id);
+const log = s => { const el = $('log'); el.textContent += '\n' + s; el.scrollTop = el.scrollHeight; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pad = n => String(n).padStart(2, '0');
+
+function orientation() { return document.querySelector('input[name=ori]:checked').value; }
+function canvasSize() { return orientation() === 'portrait' ? [VISW, ROWS] : [ROWS, VISW]; }
+
+function crc32(buf) {
+  let c, crc = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++) {
+    c = (crc ^ buf[i]) & 0xFF;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    crc = (crc >>> 8) ^ c;
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+/* ---------------- 图片 -> 8000B（前 4000B 黑，后 4000B 红） ----------------
+ * 固件 epd_stream_rows() 里：面板列 p 取缓存列 c = 121 - p，
+ * 所以写缓存时必须把 X 反过来，否则屏上图会左右镜像。            */
+function buildBuffer() {
+  const [CW, CH] = canvasSize();
+  const cv = $('cv');
+  cv.width = CW; cv.height = CH;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, CW, CH);
+
+  if (imgBitmap) {
+    const s = Math.max(CW / imgBitmap.width, CH / imgBitmap.height);
+    const dw = imgBitmap.width * s, dh = imgBitmap.height * s;
+    ctx.drawImage(imgBitmap, (CW - dw) / 2, (CH - dh) / 2, dw, dh);
+  }
+
+  const thr = +$('thr').value, useDither = $('dither').checked, keepRed = $('redEnable').checked;
+  const src = ctx.getImageData(0, 0, CW, CH).data;
+  const n = CW * CH;
+  const gray = new Float32Array(n), red = new Uint8Array(n), bw = new Uint8Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const r = src[i * 4], g = src[i * 4 + 1], b = src[i * 4 + 2];
+    gray[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+    if (keepRed && r > 90 && r - g > 45 && r - b > 45) red[i] = 1;
+  }
+
+  if (useDither) {
+    for (let y = 0; y < CH; y++) {
+      for (let x = 0; x < CW; x++) {
+        const i = y * CW + x;
+        if (red[i]) { bw[i] = 0; continue; }
+        const old = gray[i], nv = old < thr ? 0 : 255;
+        bw[i] = nv === 0 ? 1 : 0;
+        const err = old - nv;
+        const push = (xx, yy, f) => {
+          if (xx < 0 || xx >= CW || yy < 0 || yy >= CH) return;
+          gray[yy * CW + xx] += err * f;
+        };
+        push(x + 1, y, 7 / 16); push(x - 1, y + 1, 3 / 16);
+        push(x, y + 1, 5 / 16); push(x + 1, y + 1, 1 / 16);
+      }
+    }
+  } else {
+    for (let i = 0; i < n; i++) bw[i] = (!red[i] && gray[i] < thr) ? 1 : 0;
+  }
+
+  // 回显（所见即所得，按当前方向显示）
+  const out = ctx.createImageData(CW, CH);
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    if (red[i])      { out.data[o] = 200; out.data[o + 1] = 30; out.data[o + 2] = 30; }
+    else if (bw[i])  { out.data[o] = out.data[o + 1] = out.data[o + 2] = 0; }
+    else             { out.data[o] = out.data[o + 1] = out.data[o + 2] = 255; }
+    out.data[o + 3] = 255;
+  }
+  ctx.putImageData(out, 0, 0);
+
+  // 打包：竖屏 (x,y) -> 行 y、列 121-x；横屏 (X,Y) -> 行 X、列 121-Y
+  const buf = new Uint8Array(PLANE * 2);
+  for (let y = 0; y < CH; y++) {
+    for (let x = 0; x < CW; x++) {
+      const i = y * CW + x;
+      if (!bw[i] && !red[i]) continue;
+      const row = (orientation() === 'portrait') ? y : x;
+      const col = 121 - ((orientation() === 'portrait') ? x : y);
+      if (col < 0 || col > 121) continue;
+      const bi = row * STRIDE + (col >> 3), m = 0x80 >> (col & 7);
+      if (bw[i])  buf[bi] |= m;
+      if (red[i]) buf[PLANE + bi] |= m;
+    }
+  }
+  return buf;
+}
+
+function updateHint() {
+  const land = orientation() === 'landscape';
+  $('orientHint').textContent = land ? '横屏版面：板子转 90° 阅读' : '竖屏版面：板子竖着看';
+  buildBuffer();
+}
+
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  imgBitmap = await createImageBitmap(f);
+  log(`已载入图片 ${imgBitmap.width}×${imgBitmap.height}`);
+  updateHint();
+});
+['thr'].forEach(id => $(id).addEventListener('input', () => { $('thrV').textContent = $('thr').value; buildBuffer(); }));
+['dither', 'redEnable'].forEach(id => $(id).addEventListener('input', buildBuffer));
+document.querySelectorAll('input[name=ori]').forEach(el => el.addEventListener('change', updateHint));
+
+setInterval(() => {
+  const d = new Date();
+  $('nowClock').textContent = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}, 250);
+
+/* ---------------- BLE ---------------- */
+async function connect() {
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'InkCard' }, { namePrefix: 'calendar_tag' }],
+      optionalServices: [SVC]
+    });
+    log('已选择：' + (device.name || device.id));
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    charac = await svc.getCharacteristic(CHR);
+    await charac.startNotifications();
+    charac.addEventListener('characteristicvaluechanged', onNotify);
+    connected = true;
+    $('devBadge').textContent = device.name || '已连接';
+    $('devBadge').className = 'badge ok';
+    ['btnSend', 'btnMix', 'btnTime', 'btnTimeOnly', 'btnInfo', 'btnGetTime', 'btnDrift', 'saveSched', 'savePark'].forEach(id => $(id).disabled = false);
+    document.querySelectorAll('button.face').forEach(b => b.disabled = false);
+    device.addEventListener('gattserverdisconnected', () => {
+      connected = false;
+      $('devBadge').textContent = '已断开';
+      $('devBadge').className = 'badge err';
+      ['btnSend', 'btnMix', 'btnTime', 'btnTimeOnly', 'btnInfo', 'btnGetTime', 'btnDrift', 'saveSched', 'savePark'].forEach(id => $(id).disabled = true);
+      document.querySelectorAll('button.face').forEach(b => b.disabled = true);
+      log('连接已断开');
+    });
+    log('服务/特征就绪');
+    await info();
+    if ($('autoSync').checked) { setAutoSync(true); timeOnly(); }
+  } catch (err) {
+    log('连接失败：' + err.message);
+  }
+}
+
+function onNotify(ev) {
+  const v = new Uint8Array(ev.target.value.buffer);
+  const op = v[0];
+  if (op === 0x81) {
+    log(`START 应答 status=${v[1]} chunk=${v[2]} vbat=${v[3] | (v[4] << 8)}mV low=${v[5]}`);
+  } else if (op === 0x82) {
+    if (v[1] !== 0) log(`DATA seq=${v[2] | (v[3] << 8)} 错误 status=${v[1]}`);
+  } else if (op === 0x83) {
+    log(`COMMIT status=${v[1]}（0=开始刷新,1=CRC错,2=状态错,3=RLE错）`);
+  } else if (op === 0x84) {
+    const dur = (v[6] | (v[7] << 8) | (v[8] << 16) | (v[9] << 24)) >>> 0;
+    log(`刷新完成 status=${v[1]} ${v[5] ? '局部' : '整屏'} 耗时=${dur}ms vbat=${v[2] | (v[3] << 8)}mV low=${v[4]}`);
+    $('bar').value = 100;
+    sending = false;
+    $('btnSend').disabled = false;
+    $('btnMix').disabled = false;
+    if (refreshWaiter) { const f = refreshWaiter; refreshWaiter = null; f(); }
+  } else if (op === 0x85) {
+    $('fwBadge').textContent = `FW ${v[1]}.${v[2]}`;
+    log(`设备：固件 ${v[1]}.${v[2]} 状态=${v[3]} 电量=${v[4] | (v[5] << 8)}mV low=${v[6]} 屏=${v[7] | (v[8] << 8)}×${v[9] | (v[10] << 8)}`);
+  } else if (op === 0x88) {    const dev = (v[1] | (v[2] << 8) | (v[3] << 16) | (v[4] << 24)) >>> 0;
+    const pc = Math.floor(Date.now() / 1000);
+    const diff = dev - pc;            // 负数=设备慢
+    log(`设备时间 ${new Date(dev * 1000).toLocaleString()} mode=${v[5]} 与电脑相差 ${diff >= 0 ? '+' : ''}${diff} 秒`);
+    if (timeWaiter) { const f = timeWaiter; timeWaiter = null; f([dev, pc]); }
+  } else if (op === 0x86) {
+    log(`对时应答 status=${v[1]}（0=OK）`);
+    waitRefresh('对时');
+  } else if (op === 0x87) {
+    log(`混排应答 status=${v[1]}（0=OK,2=忙,3=还没有图片）`);
+    if (v[1] === 0) waitRefresh('混排');
+  } else if (op === 0x8A) {
+    log(`切款式应答 status=${v[1]}（0=OK,1=忙,2=参数错）`);
+    if (v[1] === 0) waitRefresh('切款式');
+  } else if (op === 0x8B) {
+    log(`文字 START status=${v[1]}（0=OK,2=长度错）`);
+  } else if (op === 0x8C) {
+    if (v[1] !== 0) log(`文字 DATA seq=${v[2] | (v[3] << 8)} 错误 status=${v[1]}`);
+  } else if (op === 0x8D) {
+    if (v[1] === 0) {
+      const miss = v[2];
+      log(`文字已保存；${miss ? '⚠ 字库缺 ' + miss + ' 个字（屏上会留空）' : '字库全覆盖'}`);
+      if (miss) $('driftBox').textContent = `注意：新文字里有 ${miss} 个字不在 14×14 字库里，屏上会显示成空白。需要我重新生成字库并刷固件。`;
+    } else {
+      log(`文字提交失败 status=${v[1]}（1=CRC错,2=状态错）`);
+    }
+  } else {
+    log('通知：' + [...v].map(x => x.toString(16).padStart(2, '0')).join(' '));
+  }
+}
+
+function waitRefresh(tag) {
+  log(`${tag}：等待屏幕刷新完成…`);
+  refreshWaiter = () => { log(`${tag}：屏已刷新`); };
+  setTimeout(() => { if (refreshWaiter) { refreshWaiter = null; log(`${tag}：未收到 0x84（可能已刷新，也可能断连）`); } }, 45000);
+}
+
+function epochPacket(op) {
+  const ep = Math.floor(Date.now() / 1000);
+  const pkt = new Uint8Array(5);
+  pkt[0] = op;
+  pkt[1] = ep & 0xFF; pkt[2] = (ep >>> 8) & 0xFF;
+  pkt[3] = (ep >>> 16) & 0xFF; pkt[4] = (ep >>> 24) & 0xFF;
+  return { pkt, ep };
+}
+
+async function setTime() {
+  if (!connected) return;
+  const { pkt, ep } = epochPacket(0x06);
+  log(`对时（0x06）：${new Date(ep * 1000).toLocaleString()} epoch=${ep}`);
+  await charac.writeValueWithResponse(pkt);
+}
+
+async function timeOnly() {
+  if (!connected) return;
+  const { pkt, ep } = epochPacket(0x07);
+  log(`仅对时（0x07 带 epoch，模式不变）：epoch=${ep}`);
+  await charac.writeValueWithResponse(pkt);
+}
+
+async function info() {
+  if (!connected) return;
+  await charac.writeValueWithResponse(new Uint8Array([0x04]));
+}
+
+/* ---------- 读设备时间 / 测漂移 ---------- */
+let timeWaiter = null;
+function readDeviceTime(timeout = 4000) {
+  return new Promise(resolve => {
+    timeWaiter = resolve;
+    charac.writeValueWithResponse(new Uint8Array([0x08])).catch(() => {});
+    setTimeout(() => { if (timeWaiter) { timeWaiter = null; resolve(null, null); } }, timeout);
+  });
+}
+
+async function getTime() {
+  if (!connected) return;
+  const t = await readDeviceTime();
+  if (!t) log('读设备时间超时（固件需 ≥1.7 才支持 0x08）');}
+
+async function measureDrift(totalSec = 180) {
+  if (!connected || measuring) return;
+  measuring = true;
+  $('btnDrift').disabled = true;
+  const a = await readDeviceTime();
+  if (!a) { log('第一次读时间失败'); measuring = false; $('btnDrift').disabled = false; return; }
+  log(`开始测漂移：等 ${totalSec} 秒…（期间别对时）`);
+  $('driftBox').textContent = `采集中… 0/${totalSec}s`;
+  let left = totalSec;
+  const iv = setInterval(() => { left -= 5; $('driftBox').textContent = `采集中… ${totalSec - Math.max(0, left)}/${totalSec}s`; }, 5000);
+  await sleep(totalSec * 1000);
+  clearInterval(iv);
+  const b = await readDeviceTime();
+  measuring = false;
+  $('btnDrift').disabled = false;
+  if (!b) { log('第二次读时间失败'); return; }
+  const devElapsed = b[0] - a[0];
+  const pcElapsed = b[1] - a[1];
+  const ppm = Math.round((pcElapsed - devElapsed) / pcElapsed * 1e6);
+  const dir = ppm > 0 ? '慢' : '快';
+  $('driftBox').innerHTML =
+    `设备 ${devElapsed}s / 电脑 ${pcElapsed}s → 设备<span style="color:#c5221f">偏${dir} ${Math.abs(ppm)} ppm</span>` +
+    `（约 ${(Math.abs(ppm) / 1e6 * 86400).toFixed(1)} 秒/天）。` +
+    `校准：<code>make DRIFT_PPM=${ppm}</code>，或告诉我这个数，我重编刷入。`;
+  log(`漂移：设备 ${devElapsed}s，电脑 ${pcElapsed}s，${dir} ${Math.abs(ppm)} ppm`);
+}
+
+async function sendImage() {
+  if (!connected || sending) return;
+  const buf = buildBuffer();
+  sending = true;
+  $('btnSend').disabled = true;
+  $('btnMix').disabled = true;
+  $('bar').value = 0;
+
+  const crc = crc32(buf);
+  const start = new Uint8Array(9);
+  start[0] = 0x01; start[1] = 0x00;
+  start[2] = buf.length & 0xFF; start[3] = (buf.length >> 8) & 0xFF;
+  start[4] = crc & 0xFF; start[5] = (crc >>> 8) & 0xFF;
+  start[6] = (crc >>> 16) & 0xFF; start[7] = (crc >>> 24) & 0xFF;
+  log(`START len=${buf.length} crc=0x${crc.toString(16)}`);
+  await charac.writeValueWithResponse(start);
+  await sleep(150);
+
+  const total = Math.ceil(buf.length / CHUNK);
+  for (let seq = 0; seq < total; seq++) {
+    const off = seq * CHUNK;
+    const part = buf.subarray(off, Math.min(off + CHUNK, buf.length));
+    const pkt = new Uint8Array(3 + part.length);
+    pkt[0] = 0x02; pkt[1] = seq & 0xFF; pkt[2] = (seq >> 8) & 0xFF;
+    pkt.set(part, 3);
+    await charac.writeValueWithoutResponse(pkt);
+    if ((seq & 7) === 7) {
+      $('bar').value = Math.round((seq + 1) * 96 / total);
+      await sleep(12);
+    }
+  }
+  log(`已发 ${total} 包，COMMIT`);
+  await charac.writeValueWithResponse(new Uint8Array([0x03]));
+  waitRefresh('传图');
+}
+
+async function sendMix() {
+  if (!connected || sending) return;
+  log('④ 传图 + 底部时间：先传图，等刷完再切混排');
+  await sendImage();
+  await new Promise(r => { setTimeout(r, 0); });
+  const iv = setInterval(async () => {
+    if (sending) return;
+    clearInterval(iv);
+    const { pkt, ep } = epochPacket(0x07);
+    log(`切换混排 0x07：epoch=${ep}`);
+    await charac.writeValueWithResponse(pkt);
+  }, 500);
+}
+
+/* ---------- 款式切换 ---------- */
+async function setFace(f) {
+  if (!connected) return;
+  log(`切换款式 face=${f}`);
+  await charac.writeValueWithResponse(new Uint8Array([0x0A, f]));
+  waitRefresh('切款式');
+}
+
+/* ---------- 课程表 / 停车牌文字 ---------- */
+const SCHED_DEF = ["语文","数学","英语","物理","化学",
+                   "数学","英语","语文","化学","体育",
+                   "英语","物理","数学","语文","自习",
+                   "自习","化学","物理","英语","数学",
+                   "","","","","",
+                   "","","","",""];
+const PARK_LABELS = ["标题", "副标题", "左栏标签（挪车电话）", "电话号码",
+                     "左栏提示（挡住您的车）", "右栏红字（马上挪车）", "右栏黑字（感谢理解）"];
+const PARK_DEF = ["临时停车", "请多关照", "挪车电话", "138 0000 0000",
+                  "挡住您的车", "马上挪车", "感谢理解"];
+
+function buildEditors() {
+  const sg = $('schedGrid');
+  SCHED_DEF.forEach((v, i) => {
+    const inp = document.createElement('input');
+    inp.value = v;
+    inp.maxLength = 9;               // 3 个汉字（UTF-16 算长度，够用）
+    inp.dataset.i = i;
+    inp.style.cssText = 'padding:6px;border:1px solid #d0d3d9;border-radius:6px;font-size:13px;width:100%';
+    inp.placeholder = `第${Math.floor(i / 5) + 1}行 周"一二三四五"[${i % 5}]`;
+    sg.appendChild(inp);
+  });
+  const pg = $('parkGrid');
+  PARK_DEF.forEach((v, i) => {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;gap:8px;align-items:center';
+    const lb = document.createElement('span');
+    lb.textContent = PARK_LABELS[i];
+    lb.style.cssText = 'font-size:12px;color:#555;min-width:160px';
+    const inp = document.createElement('input');
+    inp.value = v;
+    inp.style.cssText = 'padding:6px;border:1px solid #d0d3d9;border-radius:6px;font-size:13px;flex:1';
+    inp.dataset.i = i;
+    wrap.appendChild(lb); wrap.appendChild(inp);
+    pg.appendChild(wrap);
+  });
+}
+
+function packText(items) {
+  const enc = new TextEncoder();
+  const parts = [];
+  let len = 0;
+  for (const s of items) {
+    const b = enc.encode(s || '');
+    parts.push(b);
+    len += b.length + 1;
+  }
+  const out = new Uint8Array(len);
+  let off = 0;
+  for (const b of parts) { out.set(b, off); off += b.length + 1; }
+  return out;
+}
+
+async function sendText(items, tag) {
+  if (!connected) return;
+  const buf = packText(items);
+  const crc = crc32(buf);
+  const start = new Uint8Array(7);
+  start[0] = 0x0B;
+  start[1] = buf.length & 0xFF; start[2] = (buf.length >> 8) & 0xFF;
+  start[3] = crc & 0xFF; start[4] = (crc >>> 8) & 0xFF;
+  start[5] = (crc >>> 16) & 0xFF; start[6] = (crc >>> 24) & 0xFF;
+  log(`${tag}：发送 ${buf.length} 字节，crc=0x${crc.toString(16)}`);
+  await charac.writeValueWithResponse(start);
+  await sleep(120);
+  const total = Math.ceil(buf.length / CHUNK);
+  for (let seq = 0; seq < total; seq++) {
+    const off = seq * CHUNK;
+    const part = buf.subarray(off, Math.min(off + CHUNK, buf.length));
+    const pkt = new Uint8Array(3 + part.length);
+    pkt[0] = 0x0C; pkt[1] = seq & 0xFF; pkt[2] = (seq >> 8) & 0xFF;
+    pkt.set(part, 3);
+    await charac.writeValueWithResponse(pkt);
+  }
+  await charac.writeValueWithResponse(new Uint8Array([0x0D]));
+  log(`${tag}：已提交，等设备回 0x8D`);
+  waitRefresh(tag);
+}
+
+async function saveSched() {
+  const items = [...$('schedGrid').querySelectorAll('input')].map(i => i.value.trim().slice(0, 3));
+  for (const s of items) if ([...s].length > 3) { log('每格最多 3 个汉字'); return; }
+  // 设备里的顺序：前 30 项是课程表
+  const park = [...$('parkGrid').querySelectorAll('input')].map(i => i.value.trim());
+  await sendText([...items, ...park], '课程表');
+}
+
+async function savePark() {
+  const items = [...$('schedGrid').querySelectorAll('input')].map(i => i.value.trim().slice(0, 3));
+  const park = [...$('parkGrid').querySelectorAll('input')].map(i => i.value.trim());
+  await sendText([...items, ...park], '停车牌');
+}
+
+$('btnConnect').addEventListener('click', connect);
+$('btnTime').addEventListener('click', setTime);
+$('btnTimeOnly').addEventListener('click', timeOnly);
+$('btnInfo').addEventListener('click', info);
+$('btnSend').addEventListener('click', sendImage);
+$('btnMix').addEventListener('click', sendMix);
+$('btnGetTime').addEventListener('click', getTime);
+$('btnDrift').addEventListener('click', () => measureDrift(180));
+document.querySelectorAll('button.face').forEach(b =>
+  b.addEventListener('click', () => setFace(+b.dataset.face)));
+$('saveSched').addEventListener('click', saveSched);
+$('savePark').addEventListener('click', savePark);
+buildEditors();
+
+/* 自动对时：连接后立即对一次，之后每 5 分钟一次（0x07 只对时不换画面） */
+let autoTimer = null;
+function setAutoSync(on) {
+  clearInterval(autoTimer);
+  autoTimer = null;
+  if (!on) return;
+  autoTimer = setInterval(async () => {
+    if (!connected || sending) return;
+    const { pkt } = epochPacket(0x07);
+    try { await charac.writeValueWithResponse(pkt); log('自动对时已下发'); } catch (e) { log('自动对时失败：' + e.message); }
+  }, 5 * 60 * 1000);
+}
+$('autoSync').addEventListener('change', e => setAutoSync(e.target.checked));
+
+buildBuffer();
+</script>
+</body>
+</html>
