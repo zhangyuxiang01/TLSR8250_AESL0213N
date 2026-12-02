@@ -28,7 +28,7 @@
  */
 
 #define FW_VER_MAJOR      1
-#define FW_VER_MINOR      6
+#define FW_VER_MINOR      7
 #define FACTORY_MAC_ADDR  0x76000
 /* 图片持久化：放在 0x50000（避开 OTA bank 0x20000 和出厂 MAC 0x76000） */
 #define IMG_HDR_ADDR      0x50000
@@ -69,6 +69,9 @@ static volatile int s_ble_connected   = 0;
 static volatile int s_ota_active      = 0;
 static volatile int s_rx_active       = 0;
 static volatile int s_pending_refresh = 0;
+/* 刷屏过程中被要求重画（对时/切版面/改文字）：先记一笔，等当前这次刷完再画，
+ * 否则会直接改写 s_img_buf，而 epd 正在按行读它 → 屏幕出撕裂/半张图。 */
+static volatile int s_draw_req = 0;
 
 static u8  s_rx_mode      = 0;
 static u16 s_expected_len = 0;
@@ -398,8 +401,14 @@ static int epd_char_write(void *p) {
         s_last_min = 0xFFFFFFFF;
         s_time_full = 1;
         s_last_day = 0;
-        time_draw(s_img_buf, s_img_buf + EPD_PLANE_BYTES);
-        s_pending_refresh = 1;
+        s_draw_req = 0;
+        if (epd_is_busy() || s_pending_refresh) {
+            /* 上电自检/上一张图还在刷：排队，等它刷完由 main_loop 重画并补一次 0x84 */
+            s_draw_req = 1;
+        } else {
+            face_draw(time_now());
+            s_pending_refresh = 1;
+        }
         update_pm_mask();
         time_save(MODE_TIME, ep);
         send_notify(resp, sizeof(resp));
@@ -446,15 +455,19 @@ static int epd_char_write(void *p) {
         /* SET_FACE: [0x0A, face] 0=大字时间 1=月历 2=课程表 3=停车牌 */
         u8 resp[2] = { 0x8A, 0 };
         if (len < 2) { resp[1] = 2; send_notify(resp, sizeof(resp)); return 0; }
-        if (epd_is_busy() || s_pending_refresh) { resp[1] = 1; send_notify(resp, sizeof(resp)); return 0; }
         u8 f = d[1];
         u8 m2 = (f == 1) ? MODE_CAL : (f == 2) ? MODE_SCHED : (f == 3) ? MODE_PARK : MODE_TIME;
         s_mode = m2;
         s_time_full = 1;
         s_last_min = 0xFFFFFFFF;
         s_last_day = 0;
-        face_draw(time_now());
-        s_pending_refresh = 1;
+        s_draw_req = 0;
+        if (epd_is_busy() || s_pending_refresh) {
+            s_draw_req = 1;             /* 忙：排队重画，不返回错误 */
+        } else {
+            face_draw(time_now());
+            s_pending_refresh = 1;
+        }
         update_pm_mask();
         time_save(m2, time_now());
         send_notify(resp, sizeof(resp));
@@ -498,8 +511,12 @@ static int epd_char_write(void *p) {
         resp[2] = (u8)txt_missing();
         txt_save();
         if (s_mode == MODE_SCHED || s_mode == MODE_PARK) {
-            face_draw(time_now());
-            s_pending_refresh = 1;
+            if (epd_is_busy() || s_pending_refresh) {
+                s_draw_req = 1;
+            } else {
+                face_draw(time_now());
+                s_pending_refresh = 1;
+            }
             update_pm_mask();
         }
         send_notify(resp, sizeof(resp));
@@ -1389,6 +1406,16 @@ void main_loop(void) {
             led_set(LED_RED, ota_led_phase ? 1 : 0);
             led_set(LED_GRN, ota_led_phase ? 0 : 1);
         }
+    }
+
+    /* 排队中的重画（对时 / 切版面 / 改文字时屏正忙）：等这次刷完立刻补一帧 */
+    if (s_draw_req && !epd_is_busy() && !s_pending_refresh) {
+        s_draw_req = 0;
+        if (s_mode == MODE_MIX) time_draw_strip(s_img_buf, s_img_buf + EPD_PLANE_BYTES);
+        else                    face_draw(time_now());
+        s_time_full = 1;
+        s_pending_refresh = 1;
+        update_pm_mask();
     }
 
     /* 时间模式：这块三色屏没有分区刷新能力（0x22 0xFF 只会挂住/走整屏波形），

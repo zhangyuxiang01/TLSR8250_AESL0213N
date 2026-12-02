@@ -16,7 +16,9 @@ param(
     # 刷完开机后屏上时间≈真实时间。默认 0，仅对有 BUILD_EPOCH 的 face 工程生效。
     [int]$EpochAdj = 0,
     # reg_tmr0_tick 实测频率（Hz）。裸机工程没开晶振，默认时钟约 2MHz。
-    [int]$TickHz = 2000000
+    [int]$TickHz = 2000000,
+    # 指定 Python（需带 pyserial）；不填则自动找 .venv / 常见位置
+    [string]$PythonExe = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,7 +39,11 @@ function Find-Exe([string]$name, [string[]]$candidates) {
 $Bash = Find-Exe 'bash' @('D:\Git\bin\bash.exe', 'C:\Program Files\Git\bin\bash.exe')
 $MakeExe = Find-Exe 'mingw32-make' @('D:\STM32Cube\MinGW\bin\mingw32-make.exe', 'C:\msys64\mingw64\bin\mingw32-make.exe')
 $MakeDir = if ($MakeExe) { Split-Path -Parent $MakeExe } else { $null }
-$Python = Find-Exe 'python' @("$Root\.venv\Scripts\python.exe", 'E:\work\TLSR8250\tlsr8250\.venv\Scripts\python.exe')
+$Python = Find-Exe 'python' @(
+    $PythonExe,
+    "$Root\.venv\Scripts\python.exe",
+    "$Root\..\AESL0213C_TLSR8250\.venv\Scripts\python.exe"
+)
 $Toolchain = "$Root\src\toolchain\tc32\bin\tc32-elf-gcc.exe"
 $Shim = "$Root\tools\buildenv\python3"
 $Tc32Found = if (Test-Path -LiteralPath $Toolchain) { $Toolchain } else { $null }

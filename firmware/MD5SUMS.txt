@@ -1,6 +1,5 @@
 b7b18ce8c8c80896a444a8e15e182958   160900  ATC_BLE_OEPL.bin
-963e7bd990a238df9218b7f73bfbc97d    57428  ble_epd.bin
-9a93d6ae523c48ac3be1bc8a720a5b0a    49892  ble_epd_ssd1680.bin
+867738d30b3d43e9637d086c831cbc8c    57572  ble_epd.bin
 18bba5044b79bf5f379ee75fb2d51505    20172  cal_v.bin
 a18e5c03fd2216e87a382a77a36ea583    21496  calendar.bin
 8f2e7ea517a64a857a4ba02649a39266    21400  clock.bin

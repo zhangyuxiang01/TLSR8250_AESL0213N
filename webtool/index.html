@@ -122,6 +122,7 @@ const VISW = 122;      // 可见列数，面板列 p 对应缓存列 c = 121 - p
 
 let device = null, charac = null, connected = false;
 let imgBitmap = null, sending = false, refreshWaiter = null, measuring = false;
+let fwMajor = 0, fwMinor = 0;   // 0x85 上报的固件版本，用于拦住旧固件（无 0x0A/0x0B）
 
 const $ = id => document.getElementById(id);
 const log = s => { const el = $('log'); el.textContent += '\n' + s; el.scrollTop = el.scrollHeight; };
@@ -290,8 +291,15 @@ function onNotify(ev) {
     $('btnMix').disabled = false;
     if (refreshWaiter) { const f = refreshWaiter; refreshWaiter = null; f(); }
   } else if (op === 0x85) {
+    fwMajor = v[1]; fwMinor = v[2];
     $('fwBadge').textContent = `FW ${v[1]}.${v[2]}`;
     log(`设备：固件 ${v[1]}.${v[2]} 状态=${v[3]} 电量=${v[4] | (v[5] << 8)}mV low=${v[6]} 屏=${v[7] | (v[8] << 8)}×${v[9] | (v[10] << 8)}`);
+    if (v[1] < 1 || (v[1] === 1 && v[2] < 7)) {
+      log(`⚠ 固件 ${v[1]}.${v[2]} 过旧：不含 0x0A 切版面 / 0x0B 文字下发，只能传图和对时。请刷 firmware\\ble_epd.bin（1.7）。`);
+      $('driftBox').textContent = `当前固件 ${v[1]}.${v[2]} 不支持切换版面与文字编辑，请用刷机工具写入 firmware/ble_epd.bin 后重连。`;
+      document.querySelectorAll('button.face').forEach(b => b.disabled = true);
+      $('saveSched').disabled = true; $('savePark').disabled = true;
+    }
   } else if (op === 0x88) {    const dev = (v[1] | (v[2] << 8) | (v[3] << 16) | (v[4] << 24)) >>> 0;
     const pc = Math.floor(Date.now() / 1000);
     const diff = dev - pc;            // 负数=设备慢
@@ -324,9 +332,9 @@ function onNotify(ev) {
 }
 
 function waitRefresh(tag) {
-  log(`${tag}：等待屏幕刷新完成…`);
+  log(`${tag}：等待屏幕刷新完成…（整屏约 24 秒，若前一次还在刷会更久）`);
   refreshWaiter = () => { log(`${tag}：屏已刷新`); };
-  setTimeout(() => { if (refreshWaiter) { refreshWaiter = null; log(`${tag}：未收到 0x84（可能已刷新，也可能断连）`); } }, 45000);
+  setTimeout(() => { if (refreshWaiter) { refreshWaiter = null; log(`${tag}：90 秒内未收到 0x84（可能断连）`); } }, 90000);
 }
 
 function epochPacket(op) {
@@ -370,7 +378,8 @@ function readDeviceTime(timeout = 4000) {
 async function getTime() {
   if (!connected) return;
   const t = await readDeviceTime();
-  if (!t) log('读设备时间超时（固件需 ≥1.7 才支持 0x08）');}
+  if (!t) log('读设备时间超时（固件需 ≥1.7 才支持 0x08）');
+}
 
 async function measureDrift(totalSec = 180) {
   if (!connected || measuring) return;
@@ -453,8 +462,16 @@ async function sendMix() {
 async function setFace(f) {
   if (!connected) return;
   log(`切换款式 face=${f}`);
-  await charac.writeValueWithResponse(new Uint8Array([0x0A, f]));
-  waitRefresh('切款式');
+  try {
+    await charac.writeValueWithResponse(new Uint8Array([0x0A, f]));
+  } catch (e) {
+    log('写 0x0A 失败：' + e.message);
+    return;
+  }
+  // 应答与等待刷新交给 0x8A 处理；2 秒还没应答，说明固件不含 0x0A
+  setTimeout(() => {
+    if (!refreshWaiter) log('⚠ 2 秒内没收到 0x8A 应答：该固件很可能不含 0x0A 指令（旧版），版面没有切换。请刷 firmware\\ble_epd.bin。');
+  }, 2000);
 }
 
 /* ---------- 课程表 / 停车牌文字 ---------- */

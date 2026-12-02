@@ -10,7 +10,7 @@ python tools\tlsr8250_tool.py flash -p COM6 -b 460800 -f firmware\ble_epd.bin --
 
 | 文件 | 大小 | MD5 | 说明 |
 |---|---|---|---|
-| `ble_epd.bin` | 57428 B | `963e7bd990a238df9218b7f73bfbc97d` | BLE 传图 + 对时 + 大字时间/月历/课程表/停车牌，版面与文字可在网页切换编辑 |
+| `ble_epd.bin` | 57572 B | `867738d30b3d43e9637d086c831cbc8c` | BLE 1.7：传图 + 对时 + 大字时间/月历/课程表/停车牌，版面与文字可在网页切换编辑 |
 
 ## 裸机版面（单一面版，刷哪个显示哪个）
 
@@ -41,7 +41,6 @@ python tools\tlsr8250_tool.py flash -p COM6 -b 460800 -f firmware\ble_epd.bin --
 | 文件 | 大小 | MD5 | 说明 |
 |---|---|---|---|
 | `ATC_BLE_OEPL.bin` | 160900 B | `b7b18ce8c8c80896a444a8e15e182958` | 公版 OEPL 固件，救砖兜底 |
-| `ble_epd_ssd1680.bin` | 49892 B | `9a93d6ae523c48ac3be1bc8a720a5b0a` | 早期 BLE 单一面版，留档 |
 
 ## 校验
 
@@ -49,7 +48,7 @@ python tools\tlsr8250_tool.py flash -p COM6 -b 460800 -f firmware\ble_epd.bin --
 python tools\tlsr8250_tool.py inspect firmware\ble_epd.bin
 ```
 
-- `ble_epd.bin`：`KNLT` 头、声明长度 57428、Telink CRC32 校验通过。
+- `ble_epd.bin`：`KNLT` 头、声明长度 57572、Telink CRC32 校验通过。
 - `epd_bars.bin` / `uart_echo.bin` / `epd_probe.bin`：<8 KB 裸机固件，不追加 OTA CRC，`inspect` 会跳过 CRC 校验。
 
 批量核对：
@@ -69,3 +68,4 @@ python -c "import hashlib,os;[print(hashlib.md5(open('firmware/'+n,'rb').read())
 ```
 
 编译后自动复制到本目录；若 MD5 与上表不一致，说明源码或工具链有改动，提交前请核对并更新本表与 `MD5SUMS.txt`。
+

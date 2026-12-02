@@ -25,10 +25,10 @@
 
 | 项 | 值 |
 |---|---|
-| 主控 | TLSR8250F512 |
-| 屏幕 | 2.13″ 三色墨水屏，128×250 |
+| 主控 | TLSR8250F512（内嵌 512 KB Flash、64 KB SRAM，BLE 5.0） |
+| 屏幕 | 2.13″ 三色墨水屏，128×250，可见 122 列，单平面 4000 B（16 B/行） |
 | 供电 | CR2450 纽扣电池（3 V），低电阈值 2550 mV |
-| 烧录 | SWS 单线，USB-TTL 串 1 kΩ电阻 |
+| 烧录 | SWS 单线（PA7），USB-TTL 串 1 kΩ |
 
 引脚：
 
@@ -37,25 +37,25 @@
 | EPD_PWR | PB1 | EPD_CS | PD2 |
 | EPD_DC | PD3 | EPD_RST | PA1 |
 | EPD_CLK | PD7 | EPD_MOSI | PB7 |
-| EPD_BUSY | PA0 | SWS | PA7 |
-| LED 红 | PB4 | LED 绿 | PB5 |
+| EPD_BUSY | PA0（高=忙） | SWS | PA7 |
+| LED 红 | PB4 | LED 绿 | PB5（低亮） |
 
 ## 目录结构
 
 ```
 .
-├── firmware/          # 现成固件
-├── src/examples/      # 各固件工程
+├── firmware/          # 现成固件（.bin）+ 清单与校验
+├── src/examples/      # 各固件工程（05_ble_epd 为主力）
 │   ├── 05_ble_epd/    # BLE 传图 + 对时 + 四款版面
-│   ├── 09_face_big/   # 裸机版大字时间
+│   ├── 09_face_big/   # 裸机版大字时间（共用版面源码）
 │   ├── 12_face_sched/ # 课程表
 │   ├── 13_face_park/  # 停车牌
 │   ├── 14_cal_v/      # 月历
 │   └── ble_sdk/       # Telink B85m SDK
 ├── tools/             # 烧录工具、字模生成、内容编辑、救砖、预览
-├── webtool/           # Web Bluetooth 网页
+├── webtool/           # Web Bluetooth 网页：传图 / 对时 / 换版面 / 改文字
 ├── docs/              # 硬件、环境、编译、刷机、排错、二次开发
-├── backups/           # 出厂整片备份
+├── backups/           # 出厂整片备份（含 MAC，勿公开）
 └── build.ps1          # 一键编译
 ```
 
@@ -63,9 +63,9 @@
 
 **1. 接线**
 
-USB-TTL 的 `TX` 串一颗 **1 kΩ** 电阻接板上 `SWS`；`RX` 直接并到 `SWS`；`GND` 共地。
+USB-TTL 的 `TX` 串一颗 **1 kΩ** 电阻接板上 `SWS`；`RX` 直接并到 `SWS`；`GND` 共地。只烧录不必接电池。
 
-**2. 备份**
+**2. 备份（第一次务必做）**
 
 ```powershell
 python tools\tlsr8250_tool.py backup -p COM6 -o backups\AESL0213N_factory_full.bin --segment 0x10000
@@ -77,9 +77,9 @@ python tools\tlsr8250_tool.py backup -p COM6 -o backups\AESL0213N_factory_full.b
 python tools\tlsr8250_tool.py flash -p COM6 -b 460800 -f firmware\ble_epd.bin --verify --run
 ```
 
-**4. 验证**
+**4. 验机**
 
-拔掉 SWS 线、装电池，绿灯闪 2 下；蓝牙里出现 `InkCard_*XXXX*`，浏览器打开 `webtool/index.html` 传图或对时。
+拔掉 SWS 线、装电池，绿灯闪 2 下；蓝牙里出现 `InkCard_XXXX`，浏览器打开 `webtool/index.html` 传图或对时。
 
 刷机细节、波特率、常见报错见 [docs/04_刷机步骤.md](docs/04_刷机步骤.md)，工具用法见 [tools/README.md](tools/README.md)。
 
@@ -89,12 +89,12 @@ python tools\tlsr8250_tool.py flash -p COM6 -b 460800 -f firmware\ble_epd.bin --
 
 | 文件 | 大小 | 用途 |
 |---|---|---|
-| `ble_epd.bin` | 57428 B | **主力**：BLE 传图 + 对时 + 大字时间/月历/课程表/停车牌 |
+| `ble_epd.bin` | 57572 B | **主力**：BLE 传图 + 对时 + 大字时间/月历/课程表/停车牌 |
 | `face_bigtime.bin` | 20400 B | 裸机大字时间横屏 |
 | `face_sched.bin` | 17124 B | 裸机课程表横屏 |
 | `face_park.bin` | 12548 B | 裸机停车牌横屏 |
 | `cal_v.bin` | 20172 B | 裸机月历横屏 |
-| `epd_bars.bin` | 1540 B | 点屏自检（三色） |
+| `epd_bars.bin` | 1540 B | 点屏自检（三色横条） |
 | `uart_echo.bin` | 1976 B | 串口回显自检 |
 
 ## BLE 协议
@@ -117,7 +117,7 @@ python tools\tlsr8250_tool.py flash -p COM6 -b 460800 -f firmware\ble_epd.bin --
 | `0x0D` TEXT_COMMIT | — | `0x8D` status + **缺字数** | 保存文字并重画 |
 | — | — | `0x84` 刷新完成 | status/vbat/low/partial/耗时 ms |
 
-**文字块格式**：NUL 分隔的 UTF-8 串，共 37 项 —— 前 30 项为课程表 6 行 × 5 列，后 7 项为停车牌。
+**文字块格式**：NUL 分隔的 UTF-8 串，共 37 项 —— 前 30 项为课程表 6 行 × 5 列（行优先），后 7 项为停车牌（标题 / 副标题 / 左标签 / 电话 / 左提示 / 右红 / 右黑）。
 
 ## Flash 布局
 
@@ -139,16 +139,16 @@ python tools\tlsr8250_tool.py flash -p COM6 -b 460800 -f firmware\ble_epd.bin --
 .\build.ps1 -Target ble          # 只编 BLE 主力固件
 .\build.ps1 -Target sched        # 课程表裸机版
 .\build.ps1 -Target all          # 全量
-.\build.ps1 -Target ble -DriftPpm 2564   # 走时微调
+.\build.ps1 -Target ble -DriftPpm 2564   # 走时微调（ppm，正数=补快）
 ```
 
 产物自动复制到 `firmware/`。
 
-## 局部刷新
+## 已知限制
 
-- 这块三色屏**没有可用的局部刷新**，时间屏只能整屏刷，一次约 **24 秒**；默认每 5 分钟刷一次，屏上分钟数在两次刷新之间是冻住的。
-- 汉字用 14×14 点阵。改文字若超出字库，屏上会留空，网页会提示缺字数，需要用 `tools/gen_cjk_font.py` 重生成。
-- 月历版没有农历栏。
+- 这块三色屏**没有可用的局部刷新**（`0x22 0xFF` 会挂住），时间屏只能整屏刷，一次约 **24 秒**；默认每 5 分钟刷一次，屏上分钟数在两次刷新之间是冻住的。
+- 汉字用 14×14 点阵（`cjk14`，118 字，按 `content.h` 自动生成）。改文字若超出字库，屏上会留空，网页会提示缺字数，需要用 `tools/gen_cjk_font.py` 重生成。
+- 月历版没有农历栏（BLE 工程未搬农历表）。
 - 深睡省电未做：时间模式 MCU 不休眠，续航与 CR2450 容量不匹配，适合 USB 供电场景。
 
 ## 文档

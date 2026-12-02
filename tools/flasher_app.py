@@ -59,8 +59,8 @@ APP_VER = "1.4"
 
 # 固件款式库：(显示名, firmware\ 下文件名, 一句话说明)，顺序即下拉框顺序
 STYLES = [
-    ("① 图片 + 时钟 · BLE 传图版", "ble_epd_ssd1680.bin",
-     "手机网页传图 / 蓝牙对时；时间屏每 5 分钟整刷"),
+    ("① 图片 + 时钟 · 四版面 BLE 版", "ble_epd.bin",
+     "网页传图 / 对时 / 切版面 / 改文字；时间屏每 5 分钟整刷（1.7）"),
     ("② 大字时间 · 横屏 250×122", "face_bigtime.bin",
      "无蓝牙：上电即显示，整屏刷一次"),
     ("③ 数字时钟 · 竖屏 122×250", "clock.bin",
@@ -84,7 +84,7 @@ STYLES = [
 ]
 
 # 启动时默认选中的款式
-DEFAULT_FW = "ble_epd_ssd1680.bin"
+DEFAULT_FW = "ble_epd.bin"
 
 # 支持「内容编辑」的款式：固件名 -> (build.ps1 的 Target, 中文名)
 EDITABLE = {
