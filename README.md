@@ -53,7 +53,7 @@
 │   ├── 14_cal_v/      # 月历
 │   └── ble_sdk/       # Telink B85m SDK
 ├── tools/             # 烧录工具、字模生成、内容编辑、救砖、预览
-├── webtool/           # Web Bluetooth 网页：传图 / 对时 / 换版面 / 改文字
+├── webtool/           # Web Bluetooth 网页：桌面版 index.html + 手机版 mobile.html
 ├── docs/              # 硬件、环境、编译、刷机、排错、二次开发
 ├── backups/           # 出厂整片备份（含 MAC，勿公开）
 └── build.ps1          # 一键编译
@@ -162,7 +162,7 @@ python tools\tlsr8250_tool.py flash -p COM6 -b 460800 -f firmware\ble_epd.bin --
 | [docs/05_排错与救砖.md](docs/05_排错与救砖.md) | 握手失败、变砖、飞线 |
 | [docs/06_二次开发.md](docs/06_二次开发.md) | 版面与协议扩展 |
 | [tools/README.md](tools/README.md) | **刷写固件工具** |
-| [webtool/README.md](webtool/README.md) | **蓝牙传图网页** |
+| [webtool/README.md](webtool/README.md) | **蓝牙传图网页**（含手机端 https 配置） |
 
 ## 致谢与许可
 

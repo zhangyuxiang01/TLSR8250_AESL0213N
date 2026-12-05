@@ -33,3 +33,6 @@ tools/preview/*.pbm
 .idea/
 .DS_Store
 Thumbs.db
+
+# ---- 本地 https 自签证书 ----
+tools/.cert/

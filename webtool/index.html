@@ -33,7 +33,7 @@
 </head>
 <body>
 <h1>InkCard 传图 / 对时</h1>
-<div class="sub">TLSR8250 + 2.13″ SSD1680 三色屏 · 122×250 · 服务 0xFE01 / 特征 0xFE02（需 Chrome / Edge 桌面版）</div>
+<div class="sub">TLSR8250 + 2.13″ SSD1680 三色屏 · 122×250 · 服务 0xFE01 / 特征 0xFE02（需 Chrome / Edge 桌面版；<a href="mobile.html">手机请用 mobile.html</a>）</div>
 
 <div class="wrap">
   <div class="card preview">
@@ -241,6 +241,16 @@ setInterval(() => {
 
 /* ---------------- BLE ---------------- */
 async function connect() {
+  // Web Bluetooth 需要「支持 + 安全上下文」，否则 navigator.bluetooth 是 undefined，
+  // 直接调用会抛 "undefined is not an object"。手机用 http://IP 打开就属于这种情况。
+  if (!window.isSecureContext || !navigator.bluetooth) {
+    const why = !window.isSecureContext
+      ? `当前页面 ${location.origin} 不是安全上下文，浏览器禁用蓝牙。请用 https:// 或 localhost 打开（手机见 webtool/mobile.html 的提示），或改在电脑上操作。`
+      : '这个浏览器不支持 Web Bluetooth（iOS Safari / 微信内置浏览器不行），请用 Chrome / Edge 桌面版，或用手机版 mobile.html。';
+    log('无法连接：' + why);
+    alert(why);
+    return;
+  }
   try {
     device = await navigator.bluetooth.requestDevice({
       filters: [{ namePrefix: 'InkCard' }, { namePrefix: 'calendar_tag' }],

@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>InkCard · 手机控制台</title>
+<style>
+  :root{
+    --bg:#f2f3f5; --card:#fff; --pri:#1677ff; --pri-d:#0e5fd8;
+    --txt:#1f2329; --sub:#8a9099; --line:#ecedf0; --ok:#12b76a; --warn:#f79009; --err:#f04438;
+    --tab-h:56px; --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;width:100%;max-width:100%;overflow-x:hidden;background:var(--bg);color:var(--txt);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-text-size-adjust:100%;overscroll-behavior-y:contain}
+  .app{width:100%;max-width:560px;margin:0 auto;min-height:100dvh;padding-bottom:calc(var(--tab-h) + var(--safe-b) + 8px)}
+
+  /* 顶栏 */
+  header{position:sticky;top:0;z-index:20;padding:calc(10px + var(--safe-t)) 16px 10px;
+    background:rgba(255,255,255,.94);backdrop-filter:saturate(180%) blur(12px);
+    border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+  .dot{width:8px;height:8px;border-radius:50%;background:#c9cdd4;flex:none}
+  .dot.on{background:var(--ok);box-shadow:0 0 0 3px rgba(18,183,106,.15)}
+  .dot.err{background:var(--err)}
+  header .name{font-size:15px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  header .fw{font-size:11px;color:var(--sub);background:#f2f3f5;border-radius:6px;padding:2px 6px;flex:none}
+
+  .page{display:none;padding:12px 12px 0}
+  .page.active{display:block}
+  .card{background:var(--card);border-radius:14px;padding:14px;margin:0 0 12px;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  .card h3{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--sub);letter-spacing:.02em}
+  .row{display:flex;gap:10px;align-items:center}
+  .row.wrap{flex-wrap:wrap}
+  .grow{flex:1}
+  .muted{color:var(--sub);font-size:12px}
+
+  button{font:inherit;border:none;border-radius:10px;background:#f2f3f5;color:var(--txt);
+    padding:12px 14px;min-height:44px;cursor:pointer;transition:transform .06s,background .15s}
+  button:active{transform:scale(.985)}
+  button:disabled{color:#b6bcc4;background:#f5f6f7}
+  button.pri{background:var(--pri);color:#fff;font-weight:600}
+  button.pri:disabled{background:#b7d3ff;color:#fff}
+  button.danger{background:#fff1f0;color:var(--err)}
+  .btn-block{display:block;width:100%}
+  .btn-lg{min-height:52px;font-size:16px;border-radius:12px}
+
+  /* 首页状态 */
+  .state{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+  .state .t{font-size:17px;font-weight:600}
+  .state .s{font-size:12px;color:var(--sub);margin-top:2px}
+  .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+  .kpi{background:#f7f8fa;border-radius:10px;padding:8px 10px;text-align:center}
+  .kpi b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .kpi span{font-size:11px;color:var(--sub)}
+
+  /* 提示条 */
+  .notice{border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.6;margin-bottom:12px}
+  .notice.warn{background:#fff7e6;color:#8a5a00;border:1px solid #ffe3a3}
+  .notice.err{background:#fff1f0;color:#a8071a;border:1px solid #ffd6d3}
+  .notice b{display:block;margin-bottom:4px}
+  .notice code{background:rgba(0,0,0,.05);border-radius:4px;padding:1px 5px;font-size:12px;word-break:break-all}
+
+  /* 图片页 */
+  .cvwrap{display:flex;justify-content:center;padding:4px 0 10px}
+  canvas{image-rendering:pixelated;background:#fff;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.12);max-height:42vh;width:auto}
+  .seg{display:flex;background:#f2f3f5;border-radius:10px;padding:3px;gap:3px}
+  .seg button{flex:1;background:transparent;border-radius:8px;min-height:38px;font-size:13px}
+  .seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.1);font-weight:600}
+  input[type=range]{width:100%;accent-color:var(--pri)}
+  progress{width:100%;height:8px;border-radius:4px;overflow:hidden}
+  .switch{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
+  .switch input{width:20px;height:20px;accent-color:var(--pri)}
+
+  /* 版面页 */
+  .faces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .face{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px;text-align:left;min-height:92px}
+  .face .ft{font-size:15px;font-weight:600;margin-bottom:4px}
+  .face .fd{font-size:11px;color:var(--sub);line-height:1.45}
+  .face.on{border-color:var(--pri);background:#f5f9ff}
+  .face.on .ft{color:var(--pri)}
+
+  /* 文字页 */
+  .grid5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  .grid5 input{width:100%;min-width:0;padding:9px 4px;text-align:center;font-size:13px;
+    border:1px solid #dfe3e8;border-radius:8px;background:#fff}
+  .grid5 input:focus{outline:2px solid #b7d3ff;border-color:var(--pri)}
+  .field{margin-bottom:10px}
+  .field label{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
+  .field input{width:100%;padding:11px 12px;font-size:15px;border:1px solid #dfe3e8;border-radius:10px;background:#fff}
+  .field input:focus{outline:2px solid #b7d3ff;border-color:var(--pri)}
+
+  /* 日志 */
+  #log{font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;background:#0f172a;color:#cbd5e1;
+    border-radius:12px;padding:12px;height:calc(100dvh - 230px);overflow:auto;white-space:pre-wrap;word-break:break-all}
+
+  /* 底栏 */
+  .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;max-width:560px;margin:0 auto;
+    background:rgba(255,255,255,.97);backdrop-filter:blur(12px);border-top:1px solid var(--line);
+    height:calc(var(--tab-h) + var(--safe-b));padding-bottom:var(--safe-b)}
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    font-size:11px;color:var(--sub);background:none;border-radius:0;min-height:0;padding:6px 0}
+  .tab .ic{font-size:19px;line-height:1}
+  .tab.on{color:var(--pri);font-weight:600}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <span class="dot" id="dot"></span>
+    <span class="name" id="devName">未连接</span>
+    <span class="fw" id="fwBadge">--</span>
+  </header>
+
+  <!-- ================= 首页 ================= -->
+  <section class="page active" id="page-home">
+    <div id="capNotice"></div>
+
+    <div class="card">
+      <div class="state">
+        <div class="grow">
+          <div class="t" id="stTitle">未连接设备</div>
+          <div class="s" id="stSub">点下面按钮，选择 InkCard_XXXX</div>
+        </div>
+      </div>
+      <button class="pri btn-block btn-lg" id="btnConnect">连接设备</button>
+      <div class="kpis">
+        <div class="kpi"><b id="kBat">--</b><span>电量 mV</span></div>
+        <div class="kpi"><b id="kMode">--</b><span>当前版面</span></div>
+        <div class="kpi"><b id="kDev">--</b><span>与手机差(秒)</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>对时</h3>
+      <div class="muted" style="margin-bottom:10px">手机时间：<span id="nowClock" style="color:#1f2329;font-variant-numeric:tabular-nums">--</span></div>
+      <button class="pri btn-block btn-lg" id="btnTime" disabled>对时并显示大字时间</button>
+      <div class="row" style="margin-top:10px">
+        <button class="grow" id="btnTimeOnly" disabled>仅对时</button>
+        <button class="grow" id="btnGetTime" disabled>读设备时间</button>
+      </div>
+      <div class="switch" style="margin-top:6px">
+        <span>连接后每 5 分钟自动对时</span>
+        <input type="checkbox" id="autoSync">
+      </div>
+      <button class="btn-block" id="btnDrift" disabled style="margin-top:4px">测走时漂移（3 分钟）</button>
+      <div class="muted" id="driftBox" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <h3>设备</h3>
+      <div class="row">
+        <button class="grow" id="btnInfo" disabled>读设备信息</button>
+        <button class="grow" id="btnDisconnect" disabled>断开</button>
+      </div>
+      <div class="muted" style="margin-top:8px">固件需 ≥ 1.7 才支持切版面与改文字。</div>
+    </div>
+  </section>
+
+  <!-- ================= 传图 ================= -->
+  <section class="page" id="page-image">
+    <div class="card">
+      <h3>预览（所见即所得）</h3>
+      <div class="cvwrap"><canvas id="cv" width="122" height="250"></canvas></div>
+      <div class="seg" id="segOri">
+        <button data-ori="portrait" class="on">竖屏 122×250</button>
+        <button data-ori="landscape">横屏 250×122</button>
+      </div>
+      <div class="muted" id="orientHint" style="margin-top:8px">竖屏：板子竖着看</div>
+    </div>
+
+    <div class="card">
+      <h3>图片</h3>
+      <input type="file" id="file" accept="image/*" style="display:none">
+      <button class="btn-block" id="btnPick">选择图片</button>
+      <div class="field" style="margin-top:12px">
+        <label>黑白阈值 <span id="thrV">128</span></label>
+        <input type="range" id="thr" min="40" max="220" value="128">
+      </div>
+      <div class="switch"><span>抖动（照片更细腻）</span><input type="checkbox" id="dither" checked></div>
+      <div class="switch"><span>保留红色</span><input type="checkbox" id="redEnable" checked></div>
+    </div>
+
+    <div class="card">
+      <h3>发送</h3>
+      <button class="pri btn-block btn-lg" id="btnSend" disabled>发送到屏幕</button>
+      <button class="btn-block" id="btnMix" disabled style="margin-top:10px">传图 + 底部时间条</button>
+      <progress id="bar" value="0" max="100" style="margin-top:12px"></progress>
+      <div class="muted" style="margin-top:8px">整屏刷新约 24 秒，期间屏会闪几次，属正常。</div>
+    </div>
+  </section>
+
+  <!-- ================= 版面 ================= -->
+  <section class="page" id="page-face">
+    <div class="card">
+      <h3>选择版面（写入设备，断电不丢）</h3>
+      <div class="faces">
+        <button class="face" data-face="0">
+          <div class="ft">大字时间</div>
+          <div class="fd">日期 + 星期 + 超大 HH:MM，每 5 分钟整刷</div>
+        </button>
+        <button class="face" data-face="1">
+          <div class="ft">月历</div>
+          <div class="fd">当月七列月历，今天红底反白</div>
+        </button>
+        <button class="face" data-face="2">
+          <div class="ft">课程表</div>
+          <div class="fd">周一至周五 × 6 节，文字可改</div>
+        </button>
+        <button class="face" data-face="3">
+          <div class="ft">停车牌</div>
+          <div class="fd">挪车电话 + 双栏提示，文字可改</div>
+        </button>
+      </div>
+      <div class="muted" id="faceTip" style="margin-top:10px">切换后需等整屏刷新完成（约 24 秒）。</div>
+    </div>
+  </section>
+
+  <!-- ================= 文字 ================= -->
+  <section class="page" id="page-text">
+    <div class="card">
+      <h3>课程表（6 行 × 5 列，每格 ≤ 3 字）</h3>
+      <div class="muted" style="margin-bottom:8px">列顺序：周一 → 周五</div>
+      <div class="grid5" id="schedGrid"></div>
+    </div>
+
+    <div class="card">
+      <h3>停车牌（7 项）</h3>
+      <div id="parkGrid"></div>
+    </div>
+
+    <div class="card">
+      <button class="pri btn-block btn-lg" id="saveText" disabled>保存并刷新</button>
+      <div class="muted" style="margin-top:8px">文字超出现有 14×14 字库时会提示缺字数，屏上对应位置留空。</div>
+    </div>
+  </section>
+
+  <!-- ================= 日志 ================= -->
+  <section class="page" id="page-log">
+    <div style="padding-bottom:10px"><div id="log">等待连接…</div></div>
+    <button class="btn-block" id="btnClearLog" style="margin-bottom:12px">清空日志</button>
+  </section>
+</div>
+
+<nav class="tabbar">
+  <button class="tab on" data-tab="home"><span class="ic">⌂</span>首页</button>
+  <button class="tab" data-tab="image"><span class="ic">▣</span>传图</button>
+  <button class="tab" data-tab="face"><span class="ic">▤</span>版面</button>
+  <button class="tab" data-tab="text"><span class="ic">✎</span>文字</button>
+  <button class="tab" data-tab="log"><span class="ic">≣</span>日志</button>
+</nav>
+
+<script>
+/* ============================================================
+ *  InkCard 手机控制台 —— 与 index.html 同一套 BLE 协议
+ *  服务 0xFE01 / 特征 0xFE02，CHUNK 160B，CRC32(PNG)
+ * ============================================================ */
+const SVC = '0000fe01-0000-1000-8000-00805f9b34fb';
+const CHR = '0000fe02-0000-1000-8000-00805f9b34fb';
+const STRIDE = 16, ROWS = 250, PLANE = STRIDE * ROWS;
+const CHUNK  = 160;
+const VISW   = 122;
+
+let device = null, charac = null, connected = false;
+let imgBitmap = null, sending = false, refreshWaiter = null, measuring = false;
+let fwMajor = 0, fwMinor = 0, lastFace = -1;
+let orientationMode = 'portrait';
+
+const $ = id => document.getElementById(id);
+function log(s){
+  const el = $('log');
+  el.textContent += '\n' + s;
+  el.scrollTop = el.scrollHeight;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pad = n => String(n).padStart(2, '0');
+
+/* ---------------- 分页 ---------------- */
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + t.dataset.tab));
+  window.scrollTo({ top: 0 });
+  if (history.replaceState) history.replaceState(null, '', '#' + t.dataset.tab);
+}));
+/* 支持直接用 #image / #face / #text / #log 打开对应页 */
+(function openHashTab(){
+  const k = (location.hash || '').replace('#', '');
+  const t = k && document.querySelector(`.tab[data-tab="${k}"]`);
+  if (t) t.click();
+})();
+
+/* ---------------- 环境能力检测 ----------------
+ * Web Bluetooth 的三个前置条件，缺一个 navigator.bluetooth 就是 undefined：
+ *  1) 浏览器支持（Android Chrome / Edge，iOS 需 Bluefy 类浏览器）
+ *  2) 安全上下文：https:// 或 http://localhost
+ *  3) 用户手势里调用
+ * 手机用 http://192.168.x.x 打开时必然不满足 2)，页面必须自己说清楚。 */
+function btProblem(){
+  if (!window.isSecureContext) return 'insecure';
+  if (!navigator.bluetooth) return 'nobrowser';
+  return '';
+}
+function renderCapNotice(){
+  const p = btProblem(), box = $('capNotice');
+  if (!p){ box.innerHTML = ''; $('btnConnect').disabled = false; return; }
+  $('btnConnect').disabled = true;
+  if (p === 'insecure'){
+    box.innerHTML = `<div class="notice warn"><b>当前页面不是安全上下文，浏览器禁止蓝牙</b>
+      你现在用 <code>${location.origin}</code> 打开，手机浏览器只允许 <code>https://</code> 或 <code>localhost</code>。
+      三个办法任选：<br>
+      1) 电脑上跑 <code>python tools/serve_https.py</code>，手机访问它给出的 <code>https://电脑IP:8443</code>（首次点“继续访问”）；<br>
+      2) 安卓 Chrome 打开 <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>，把 <code>${location.origin}</code> 加进去并重启浏览器；<br>
+      3) 用电脑上的 Chrome/Edge 打开同一页面（桌面版不受限）。<br>
+      没有蓝牙时，传图预览仍可在“传图”页使用。</div>`;
+  } else {
+    box.innerHTML = `<div class="notice err"><b>这个浏览器不支持 Web Bluetooth</b>
+      iOS 的 Safari / 微信内置浏览器都不支持。请用：安卓 Chrome、电脑 Chrome/Edge，或 iOS 上的 <b>Bluefy</b> / <b>WebBLE</b> 浏览器重新打开本页。</div>`;
+  }
+}
+renderCapNotice();
+
+/* ---------------- 协议工具 ---------------- */
+function canvasSize(){ return orientationMode === 'portrait' ? [VISW, ROWS] : [ROWS, VISW]; }
+
+function crc32(buf){
+  let c, crc = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++){
+    c = (crc ^ buf[i]) & 0xFF;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    crc = (crc >>> 8) ^ c;
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+/* 图片 → 8000B：前 4000B 黑、后 4000B 红；列要水平镜像（固件按 121-col 取数） */
+function buildBuffer(){
+  const [CW, CH] = canvasSize();
+  const cv = $('cv');
+  cv.width = CW; cv.height = CH;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, CW, CH);
+  if (imgBitmap){
+    const s = Math.max(CW / imgBitmap.width, CH / imgBitmap.height);
+    const dw = imgBitmap.width * s, dh = imgBitmap.height * s;
+    ctx.drawImage(imgBitmap, (CW - dw) / 2, (CH - dh) / 2, dw, dh);
+  }
+
+  const thr = +$('thr').value, useDither = $('dither').checked, keepRed = $('redEnable').checked;
+  const src = ctx.getImageData(0, 0, CW, CH).data;
+  const n = CW * CH;
+  const gray = new Float32Array(n), red = new Uint8Array(n), bw = new Uint8Array(n);
+  for (let i = 0; i < n; i++){
+    const r = src[i*4], g = src[i*4+1], b = src[i*4+2];
+    gray[i] = 0.299*r + 0.587*g + 0.114*b;
+    if (keepRed && r > 90 && r - g > 45 && r - b > 45) red[i] = 1;
+  }
+  if (useDither){
+    for (let y = 0; y < CH; y++){
+      for (let x = 0; x < CW; x++){
+        const i = y*CW + x;
+        if (red[i]){ bw[i] = 0; continue; }
+        const old = gray[i], nv = old < thr ? 0 : 255;
+        bw[i] = nv === 0 ? 1 : 0;
+        const err = old - nv;
+        const push = (xx, yy, f) => {
+          if (xx < 0 || xx >= CW || yy < 0 || yy >= CH) return;
+          gray[yy*CW + xx] += err * f;
+        };
+        push(x+1, y, 7/16); push(x-1, y+1, 3/16);
+        push(x, y+1, 5/16); push(x+1, y+1, 1/16);
+      }
+    }
+  } else {
+    for (let i = 0; i < n; i++) bw[i] = (!red[i] && gray[i] < thr) ? 1 : 0;
+  }
+
+  const out = ctx.createImageData(CW, CH);
+  for (let i = 0; i < n; i++){
+    const o = i*4;
+    if (red[i])     { out.data[o] = 200; out.data[o+1] = 30; out.data[o+2] = 30; }
+    else if (bw[i]) { out.data[o] = out.data[o+1] = out.data[o+2] = 0; }
+    else            { out.data[o] = out.data[o+1] = out.data[o+2] = 255; }
+    out.data[o+3] = 255;
+  }
+  ctx.putImageData(out, 0, 0);
+
+  const buf = new Uint8Array(PLANE * 2);
+  for (let y = 0; y < CH; y++){
+    for (let x = 0; x < CW; x++){
+      const i = y*CW + x;
+      if (!bw[i] && !red[i]) continue;
+      const row = orientationMode === 'portrait' ? y : x;
+      const col = 121 - (orientationMode === 'portrait' ? x : y);
+      if (col < 0 || col > 121) continue;
+      const bi = row*STRIDE + (col >> 3), m = 0x80 >> (col & 7);
+      if (bw[i])  buf[bi] |= m;
+      if (red[i]) buf[PLANE + bi] |= m;
+    }
+  }
+  return buf;
+}
+
+/* ---------------- 方向 / 阈值 ---------------- */
+document.getElementById('segOri').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  orientationMode = b.dataset.ori;
+  [...e.currentTarget.children].forEach(x => x.classList.toggle('on', x === b));
+  $('orientHint').textContent = orientationMode === 'portrait' ? '竖屏：板子竖着看' : '横屏：板子转 90° 阅读';
+  buildBuffer();
+});
+$('btnPick').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    imgBitmap = await createImageBitmap(f);
+    log(`已载入图片 ${imgBitmap.width}×${imgBitmap.height}`);
+    buildBuffer();
+  } catch (err) { log('图片读取失败：' + err.message); }
+});
+$('thr').addEventListener('input', () => { $('thrV').textContent = $('thr').value; buildBuffer(); });
+['dither','redEnable'].forEach(id => $(id).addEventListener('change', buildBuffer));
+
+setInterval(() => {
+  const d = new Date();
+  $('nowClock').textContent = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}, 500);
+
+/* ---------------- BLE ---------------- */
+async function connect(){
+  const p = btProblem();
+  if (p){ renderCapNotice(); log('无法连接：' + (p === 'insecure' ? '当前不是 https / localhost，浏览器禁用蓝牙' : '浏览器不支持 Web Bluetooth')); return; }
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'InkCard' }, { namePrefix: 'calendar_tag' }],
+      optionalServices: [SVC]
+    });
+    log('已选择：' + (device.name || device.id));
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    charac = await svc.getCharacteristic(CHR);
+    await charac.startNotifications();
+    charac.addEventListener('characteristicvaluechanged', onNotify);
+    device.addEventListener('gattserverdisconnected', onDisconnect);
+    connected = true;
+    $('dot').className = 'dot on';
+    $('devName').textContent = device.name || '已连接';
+    $('stTitle').textContent = '已连接';
+    $('stSub').textContent = device.name || '';
+    setEnabled(true);
+    log('服务/特征就绪');
+    await info();
+    if ($('autoSync').checked){ setAutoSync(true); timeOnly(); }
+  } catch (err){
+    log('连接失败：' + (err && err.message ? err.message : err));
+    if (err && err.name === 'NotFoundError') log('（没有选择设备，或附近没有 InkCard_XXXX）');
+  }
+}
+
+function onDisconnect(){
+  connected = false; charac = null;
+  $('dot').className = 'dot err';
+  $('devName').textContent = '已断开';
+  $('stTitle').textContent = '已断开';
+  setEnabled(false);
+  log('连接已断开');
+}
+
+function setEnabled(on){
+  ['btnTime','btnTimeOnly','btnInfo','btnDisconnect','btnGetTime','btnDrift','btnSend','btnMix','saveText'].forEach(id => $(id).disabled = !on);
+  document.querySelectorAll('.face').forEach(b => b.disabled = !on);
+  $('btnConnect').disabled = on || !!btProblem();
+  $('btnConnect').textContent = on ? '已连接' : '连接设备';
+}
+
+function onNotify(ev){
+  const v = new Uint8Array(ev.target.value.buffer);
+  const op = v[0];
+  if (op === 0x81){
+    log(`START status=${v[1]} chunk=${v[2]} vbat=${v[3] | (v[4]<<8)}mV low=${v[5]}`);
+    if (v[3] || v[4]) $('kBat').textContent = v[3] | (v[4]<<8);
+  } else if (op === 0x82){
+    if (v[1] !== 0) log(`DATA seq=${v[2] | (v[3]<<8)} status=${v[1]}`);
+  } else if (op === 0x83){
+    log(`COMMIT status=${v[1]}（0=开始刷新,1=CRC错,2=状态错,3=RLE错）`);
+  } else if (op === 0x84){
+    const dur = (v[6] | (v[7]<<8) | (v[8]<<16) | (v[9]<<24)) >>> 0;
+    log(`刷新完成 status=${v[1]} ${v[5] ? '局部' : '整屏'} ${dur}ms vbat=${v[2] | (v[3]<<8)}mV low=${v[4]}`);
+    $('bar').value = 100;
+    sending = false;
+    setEnabled(true);
+    if (refreshWaiter){ const f = refreshWaiter; refreshWaiter = null; f(); }
+  } else if (op === 0x85){
+    fwMajor = v[1]; fwMinor = v[2];
+    $('fwBadge').textContent = `FW ${v[1]}.${v[2]}`;
+    $('kBat').textContent = v[4] | (v[5]<<8);
+    log(`设备：固件 ${v[1]}.${v[2]} 电量=${v[4] | (v[5]<<8)}mV 屏=${v[7] | (v[8]<<8)}×${v[9] | (v[10]<<8)}`);
+    if (v[1] < 1 || (v[1] === 1 && v[2] < 7)){
+      log(`⚠ 固件 ${v[1]}.${v[2]} 过旧：不含切版面/改文字，请刷 firmware/ble_epd.bin（1.7）`);
+      document.querySelectorAll('.face').forEach(b => b.disabled = true);
+      $('saveText').disabled = true;
+      $('faceTip').textContent = '当前固件不支持切换版面，请先刷 1.7 固件。';
+    }
+  } else if (op === 0x88){
+    const dev = (v[1] | (v[2]<<8) | (v[3]<<16) | (v[4]<<24)) >>> 0;
+    const pc = Math.floor(Date.now()/1000);
+    const diff = dev - pc;
+    $('kDev').textContent = (diff >= 0 ? '+' : '') + diff;
+    $('kMode').textContent = ['时间','图片','混排','月历','课表','停车'][v[5]] || v[5];
+    log(`设备时间 ${new Date(dev*1000).toLocaleString()} mode=${v[5]} 与手机相差 ${diff} 秒`);
+    if (timeWaiter){ const f = timeWaiter; timeWaiter = null; f([dev, pc]); }
+  } else if (op === 0x86){
+    log(`对时应答 status=${v[1]}（0=OK）`);
+    if (v[1] === 0) waitRefresh('对时');
+  } else if (op === 0x87){
+    log(`混排应答 status=${v[1]}（0=OK,2=忙,3=还没图片）`);
+    if (v[1] === 0) waitRefresh('混排');
+  } else if (op === 0x8A){
+    log(`切版面应答 status=${v[1]}（0=OK,1=忙,2=参数错）`);
+    if (v[1] === 0) waitRefresh('切版面');
+  } else if (op === 0x8B){
+    log(`文字 START status=${v[1]}（0=OK,2=长度错）`);
+  } else if (op === 0x8C){
+    if (v[1] !== 0) log(`文字 DATA seq=${v[2] | (v[3]<<8)} status=${v[1]}`);
+  } else if (op === 0x8D){
+    if (v[1] === 0){
+      const miss = v[2];
+      log(`文字已保存；${miss ? '⚠ 字库缺 ' + miss + ' 个字（屏上留空）' : '字库全覆盖'}`);
+      $('driftBox').textContent = miss ? `新文字里有 ${miss} 个字不在字库，屏上会空白；需要重生成字库。` : '';
+    } else log(`文字提交失败 status=${v[1]}（1=CRC错,2=状态错）`);
+  } else {
+    log('通知：' + [...v].map(x => x.toString(16).padStart(2,'0')).join(' '));
+  }
+}
+
+function waitRefresh(tag){
+  log(`${tag}：等待刷新完成（整屏约 24 秒）…`);
+  refreshWaiter = () => log(`${tag}：屏已刷新`);
+  setTimeout(() => { if (refreshWaiter){ refreshWaiter = null; log(`${tag}：90 秒没等到 0x84`); } }, 90000);
+}
+
+function epochPacket(op){
+  const ep = Math.floor(Date.now()/1000);
+  const pkt = new Uint8Array(5);
+  pkt[0] = op;
+  pkt[1] = ep & 0xFF; pkt[2] = (ep >>> 8) & 0xFF; pkt[3] = (ep >>> 16) & 0xFF; pkt[4] = (ep >>> 24) & 0xFF;
+  return { pkt, ep };
+}
+
+async function setTime(){
+  if (!connected) return;
+  const { pkt, ep } = epochPacket(0x06);
+  log(`对时 0x06：${new Date(ep*1000).toLocaleString()}`);
+  await charac.writeValueWithResponse(pkt);
+}
+async function timeOnly(){
+  if (!connected) return;
+  const { pkt, ep } = epochPacket(0x07);
+  log(`仅对时 0x07：epoch=${ep}`);
+  await charac.writeValueWithResponse(pkt);
+}
+async function info(){ if (connected) await charac.writeValueWithResponse(new Uint8Array([0x04])); }
+async function getTime(){ if (!connected) return; const t = await readDeviceTime(); if (!t) log('读设备时间超时（固件需 ≥1.7）'); }
+
+let timeWaiter = null;
+function readDeviceTime(timeout = 5000){
+  return new Promise(resolve => {
+    timeWaiter = resolve;
+    charac.writeValueWithResponse(new Uint8Array([0x08])).catch(() => {});
+    setTimeout(() => { if (timeWaiter){ timeWaiter = null; resolve(null); } }, timeout);
+  });
+}
+
+async function measureDrift(totalSec = 180){
+  if (!connected || measuring) return;
+  measuring = true; $('btnDrift').disabled = true;
+  const a = await readDeviceTime();
+  if (!a){ log('第一次读时间失败'); measuring = false; $('btnDrift').disabled = false; return; }
+  log(`开始测漂移：等 ${totalSec} 秒（期间别对时）`);
+  $('driftBox').textContent = `采集中 0/${totalSec}s`;
+  let left = totalSec;
+  const iv = setInterval(() => { left -= 5; $('driftBox').textContent = `采集中 ${totalSec - Math.max(0,left)}/${totalSec}s`; }, 5000);
+  await sleep(totalSec * 1000);
+  clearInterval(iv);
+  const b = await readDeviceTime();
+  measuring = false; $('btnDrift').disabled = false;
+  if (!b){ log('第二次读时间失败'); return; }
+  const devEl = b[0] - a[0], pcEl = b[1] - a[1];
+  const ppm = Math.round((pcEl - devEl) / pcEl * 1e6);
+  const dir = ppm > 0 ? '慢' : '快';
+  $('driftBox').innerHTML = `设备 ${devEl}s / 手机 ${pcEl}s → 偏${dir} <b>${Math.abs(ppm)} ppm</b>（约 ${(Math.abs(ppm)/1e6*86400).toFixed(1)} 秒/天）`;
+  log(`漂移：${dir} ${Math.abs(ppm)} ppm`);
+}
+
+/* ---------------- 传图 ---------------- */
+async function sendImage(){
+  if (!connected || sending) return;
+  const buf = buildBuffer();
+  sending = true;
+  $('btnSend').disabled = true; $('btnMix').disabled = true; $('bar').value = 0;
+  const crc = crc32(buf);
+  const start = new Uint8Array(9);
+  start[0] = 0x01; start[1] = 0x00;
+  start[2] = buf.length & 0xFF; start[3] = (buf.length >> 8) & 0xFF;
+  start[4] = crc & 0xFF; start[5] = (crc >>> 8) & 0xFF;
+  start[6] = (crc >>> 16) & 0xFF; start[7] = (crc >>> 24) & 0xFF;
+  log(`START len=${buf.length} crc=0x${crc.toString(16)}`);
+  await charac.writeValueWithResponse(start);
+  await sleep(150);
+
+  const total = Math.ceil(buf.length / CHUNK);
+  for (let seq = 0; seq < total; seq++){
+    const off = seq * CHUNK;
+    const part = buf.subarray(off, Math.min(off + CHUNK, buf.length));
+    const pkt = new Uint8Array(3 + part.length);
+    pkt[0] = 0x02; pkt[1] = seq & 0xFF; pkt[2] = (seq >> 8) & 0xFF;
+    pkt.set(part, 3);
+    await charac.writeValueWithoutResponse(pkt);
+    if ((seq & 7) === 7){ $('bar').value = Math.round((seq+1)*96/total); await sleep(12); }
+  }
+  log(`已发 ${total} 包，COMMIT`);
+  await charac.writeValueWithResponse(new Uint8Array([0x03]));
+  waitRefresh('传图');
+}
+
+async function sendMix(){
+  if (!connected || sending) return;
+  log('先传图，刷完再叠时间条');
+  await sendImage();
+  const iv = setInterval(async () => {
+    if (sending) return;
+    clearInterval(iv);
+    const { pkt, ep } = epochPacket(0x07);
+    log(`切换混排 0x07：epoch=${ep}`);
+    await charac.writeValueWithResponse(pkt);
+  }, 500);
+}
+
+/* ---------------- 版面 ---------------- */
+async function setFace(f){
+  if (!connected) return;
+  log(`切版面 face=${f}`);
+  try { await charac.writeValueWithResponse(new Uint8Array([0x0A, f])); }
+  catch (e){ log('写 0x0A 失败：' + e.message); return; }
+  lastFace = f;
+  document.querySelectorAll('.face').forEach(b => b.classList.toggle('on', +b.dataset.face === f));
+  $('kMode').textContent = ['时间','月历','课表','停车'][f] || f;
+  setTimeout(() => {
+    if (!refreshWaiter) log('⚠ 2 秒无 0x8A 应答：固件可能不含 0x0A（旧版）');
+  }, 2000);
+}
+
+/* ---------------- 文字 ---------------- */
+const SCHED_DEF = [["语文","数学","英语","物理","化学"],
+                   ["数学","英语","语文","化学","体育"],
+                   ["英语","物理","数学","语文","自习"],
+                   ["自习","化学","物理","英语","数学"],
+                   ["","","","",""],
+                   ["","","","",""]];
+const PARK_LABELS = ["标题","副标题","左栏标签","电话号码","左栏提示","右栏红字","右栏黑字"];
+const PARK_DEF = ["临时停车","请多关照","挪车电话","138 0000 0000","挡住您的车","马上挪车","感谢理解"];
+
+(function buildEditors(){
+  const sg = $('schedGrid');
+  SCHED_DEF.forEach((row, r) => row.forEach((v, c) => {
+    const inp = document.createElement('input');
+    inp.value = v; inp.dataset.i = r*5 + c;
+    inp.setAttribute('inputmode','text');
+    inp.setAttribute('maxlength','3');
+    inp.placeholder = `${r+1}-${c+1}`;
+    sg.appendChild(inp);
+  }));
+  const pg = $('parkGrid');
+  PARK_DEF.forEach((v, i) => {
+    const d = document.createElement('div');
+    d.className = 'field';
+    d.innerHTML = `<label>${PARK_LABELS[i]}</label>`;
+    const inp = document.createElement('input');
+    inp.value = v; inp.dataset.i = i;
+    d.appendChild(inp);
+    pg.appendChild(d);
+  });
+})();
+
+function packText(items){
+  const enc = new TextEncoder();
+  const parts = []; let len = 0;
+  for (const s of items){ const b = enc.encode(s || ''); parts.push(b); len += b.length + 1; }
+  const out = new Uint8Array(len);
+  let off = 0;
+  for (const b of parts){ out.set(b, off); off += b.length + 1; }
+  return out;
+}
+
+async function sendText(items, tag){
+  if (!connected) return;
+  const buf = packText(items);
+  const crc = crc32(buf);
+  const start = new Uint8Array(7);
+  start[0] = 0x0B;
+  start[1] = buf.length & 0xFF; start[2] = (buf.length >> 8) & 0xFF;
+  start[3] = crc & 0xFF; start[4] = (crc >>> 8) & 0xFF;
+  start[5] = (crc >>> 16) & 0xFF; start[6] = (crc >>> 24) & 0xFF;
+  log(`${tag}：${buf.length} 字节 crc=0x${crc.toString(16)}`);
+  await charac.writeValueWithResponse(start);
+  await sleep(120);
+  const total = Math.ceil(buf.length / CHUNK);
+  for (let seq = 0; seq < total; seq++){
+    const off = seq * CHUNK;
+    const part = buf.subarray(off, Math.min(off + CHUNK, buf.length));
+    const pkt = new Uint8Array(3 + part.length);
+    pkt[0] = 0x0C; pkt[1] = seq & 0xFF; pkt[2] = (seq >> 8) & 0xFF;
+    pkt.set(part, 3);
+    await charac.writeValueWithResponse(pkt);
+  }
+  await charac.writeValueWithResponse(new Uint8Array([0x0D]));
+  log(`${tag}：已提交，等设备回 0x8D`);
+  waitRefresh(tag);
+}
+
+async function saveText(){
+  const cells = [...$('schedGrid').querySelectorAll('input')].map(i => i.value.trim());
+  const park  = [...$('parkGrid').querySelectorAll('input')].map(i => i.value.trim());
+  for (const s of cells) if ([...s].length > 3){ log('课程表每格最多 3 个字'); return; }
+  await sendText([...cells, ...park], '文字');
+}
+
+/* ---------------- 绑定 ---------------- */
+$('btnConnect').addEventListener('click', connect);
+$('btnDisconnect').addEventListener('click', () => { if (device && device.gatt.connected) device.gatt.disconnect(); });
+$('btnTime').addEventListener('click', setTime);
+$('btnTimeOnly').addEventListener('click', timeOnly);
+$('btnGetTime').addEventListener('click', getTime);
+$('btnInfo').addEventListener('click', info);
+$('btnDrift').addEventListener('click', () => measureDrift(180));
+$('btnSend').addEventListener('click', sendImage);
+$('btnMix').addEventListener('click', sendMix);
+$('saveText').addEventListener('click', saveText);
+$('btnClearLog').addEventListener('click', () => { $('log').textContent = '等待连接…'; });
+document.querySelectorAll('.face').forEach(b => b.addEventListener('click', () => setFace(+b.dataset.face)));
+
+let autoTimer = null;
+function setAutoSync(on){
+  clearInterval(autoTimer); autoTimer = null;
+  if (on && connected) autoTimer = setInterval(() => { if (connected) timeOnly(); }, 5*60*1000);
+}
+$('autoSync').addEventListener('change', e => setAutoSync(e.target.checked));
+
+buildBuffer();
+if (!btProblem()) log('就绪：点“连接设备”选择 InkCard_XXXX');
+</script>
+</body>
+</html>

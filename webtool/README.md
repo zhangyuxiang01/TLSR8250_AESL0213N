@@ -28,8 +28,25 @@ python -m http.server 8000 --bind 127.0.0.1
 浏览器（**Chrome / Edge 桌面版**；手机端 Chrome 也行，iOS 需 Bluefy 类浏览器）打开：
 
 ```
-http://127.0.0.1:8000/webtool/index.html
+http://127.0.0.1:8000/webtool/index.html     # 桌面版
+http://127.0.0.1:8000/webtool/mobile.html    # 手机版（底部 Tab，更适合手指操作）
 ```
+
+### 手机打不开蓝牙？先看这条
+
+手机用 `http://192.168.x.x:8000` 打开时，`navigator.bluetooth` 直接是 `undefined`，报错形如
+`undefined is not an object (evaluating 'navigator.bluetooth.requestDevice')`。
+这不是代码 bug，而是**非安全上下文**：浏览器只对 `https://` 和 `localhost` 开放蓝牙。
+
+三种解法（任选）：
+
+| 方案 | 做法 | 适用 |
+|---|---|---|
+| **https 自签**（推荐） | 电脑上 `python tools/serve_https.py`，手机访问打印出的 `https://<电脑IP>:8443/webtool/mobile.html`，首次点「高级 → 继续访问」 | 安卓 / iOS Bluefy 都行 |
+| Chrome 放行 | 手机 Chrome 打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`，把 `http://<电脑IP>:8000` 填进去并重启浏览器 | 仅安卓 Chrome |
+| 换浏览器 | iOS 用 **Bluefy** / **WebBLE**；安卓用 Chrome（微信内置浏览器不支持） | iOS |
+
+`mobile.html` 自己会检测这两种情况，并在首页顶部给出对应提示，不会只甩一行 JS 报错。
 
 ## 使用流程
 
